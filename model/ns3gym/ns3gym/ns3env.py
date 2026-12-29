@@ -5,9 +5,9 @@ import time
 
 import numpy as np
 
-import gym
-from gym import spaces
-from gym.utils import seeding
+import gymnasium as gym
+from gymnasium import spaces
+from gymnasium.utils import seeding
 from enum import IntEnum
 
 from ns3gym.start_sim import start_sim_script, build_ns3_project
@@ -194,9 +194,13 @@ class Ns3ZmqBridge(object):
                 self.forceEnvStop = True
                 self.send_close_command()
 
-        self.extraInfo = envStateMsg.info
-        if not self.extraInfo:
+        raw_info = envStateMsg.info
+        if not raw_info:
             self.extraInfo = {}
+        elif isinstance(raw_info, dict):
+            self.extraInfo = raw_info
+        else:
+            self.extraInfo = {"info": raw_info}
 
         self.newStateRx = True
 
@@ -408,19 +412,21 @@ class Ns3Env(gym.Env):
     def get_state(self):
         obs = self.ns3ZmqBridge.get_obs()
         reward = self.ns3ZmqBridge.get_reward()
-        done = self.ns3ZmqBridge.is_game_over()
+        terminated = bool(self.ns3ZmqBridge.is_game_over())
+        truncated = False
         extraInfo = self.ns3ZmqBridge.get_extra_info()
-        return (obs, reward, done, extraInfo)
+        return (obs, reward, terminated, truncated, extraInfo)
 
     def step(self, action):
         response = self.ns3ZmqBridge.step(action)
         self.envDirty = True
         return self.get_state()
 
-    def reset(self):
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
         if not self.envDirty:
             obs = self.ns3ZmqBridge.get_obs()
-            return obs
+            return (obs, self.ns3ZmqBridge.get_extra_info())
 
         if self.ns3ZmqBridge:
             self.ns3ZmqBridge.close()
@@ -434,7 +440,7 @@ class Ns3Env(gym.Env):
         # get first observations
         self.ns3ZmqBridge.rx_env_state()
         obs = self.ns3ZmqBridge.get_obs()
-        return obs
+        return (obs, self.ns3ZmqBridge.get_extra_info())
 
     def render(self, mode='human'):
         return
