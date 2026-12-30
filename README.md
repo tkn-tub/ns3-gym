@@ -113,22 +113,18 @@ We consider the problem of radio channel selection in a wireless multi-channel e
 
 We created such a scenario in ns-3 using existing functionality from ns-3, i.e. interference created using `WaveformGenerator` class and sensing performed using `SpectrumAnalyzer` class.
 
-Such a periodic interferer can be easily learned by an RL-agent so that based on the current observation of the occupation on each channel in a given time slot the correct channel can be determined for the next time slot avoiding any collision with the interferer.
+The agent observes which channels are occupied in the current slot
+and selects a channel for the next slot. A collision yields a reward
+of −1 and a clear slot yields +1. An episode terminates when the agent
+has accumulated at least three collisions in the last ten slots.
 
-Our proposed RL mapping is:
-- observation - occupation on each channel in the current time slot, i.e. wideband-sensing,
-- actions - set the channel to be used for the next time slot,
-- reward - +1 in case of no collision with interferer; otherwise -1,
-- gameover - if more than three collisions happened during the last ten time-slots
-
-The figure below shows the learning performance when using a simple neural network with fully connected input and an output layer.
-We see that after around 80 episodes the agent is able to perfectly predict the next channel state from the current observation hence avoiding any collision with the interference.
+The plot shows episode length and cumulative reward for the learned
+channel-selection policy.
+In the seeded 200-episode ns-3.40 run, the agent first reached the simulation time limit in episode 27. All of the last 20 episodes reached the limit at 99 steps, with a mean cumulative reward of 97.6. See the [learning validation](doc/gymnasium-validation.md#cognitive-radio-learning) for the model comparison and reproduction commands.
 
 The full source code of the example can be found [here](./examples/interference-pattern/).
 
-<p align="center">
-<img src="doc/figures/cognitive-radio-learning.png" alt="drawing" width="600"/>
-</p>
+![Cognitive radio learning over 200 episodes, with episode length and cumulative reward plotted separately](doc/figures/cognitive-radio-learning.png)
 
 Note, that in a more realistic scenario the simple waveform generator in this example can be replaced by a real wireless technology like LTE unlicensed (LTE-U).
 

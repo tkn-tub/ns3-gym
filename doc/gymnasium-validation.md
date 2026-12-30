@@ -147,3 +147,38 @@ python dqn-agent-v2.py --episodes 2 --max-steps 8 --no-plot
 
 All three scripts completed two episodes locally with Keras 3.16.0.
 These short runs exercise the TensorFlow training loop.
+
+### Cognitive radio learning
+
+The initial Gymnasium port retained a shared hidden ReLU layer and
+replaced the old softmax/cross-entropy output with linear Q-values and
+mean-squared error. The initial port averaged 7.1 steps and 2.7 reward
+over its final 20 episodes. Restoring the original softmax,
+cross-entropy and terminal-update behavior on the current simulator
+also failed to reproduce the historical plateau in a 200-episode
+control run. Its final 20 episodes averaged 8.6 steps and 4.8 reward.
+A fixed interference-avoidance rule reached the time limit at 99
+steps with reward 98, confirming that the simulated task remained
+solvable.
+
+The successful change removes the shared hidden layer. Each slot in
+this scenario has one occupied channel, so the one-hot observation
+selects a row of a zero-initialized, bias-free linear Q layer. Each
+row represents the action values for that occupied channel. The
+agent still learns from reward with the migrated Q-learning update.
+
+From the configured ns-3.40 root with the wheel and TensorFlow 2.20.0
+installed:
+
+```bash
+cmake --build cmake-cache --target interference-pattern
+cd contrib/opengym/examples/interference-pattern
+MPLBACKEND=Agg python cognitive-agent-v1.py \
+  --episodes 200 --max-steps 100 --seed 17 --plot-output learning.png
+```
+
+The seeded local run first reached the simulation time limit in
+episode 27. All of the final 20 episodes reached it at 99 steps, with
+mean cumulative reward 97.6. The final greedy policy reached 99
+steps with reward 98 on a separate episode with ns-3 seed 23.
+The figure in the README uses the episode records from this run.
