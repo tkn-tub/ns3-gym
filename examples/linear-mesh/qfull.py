@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-import time
-import gym
+import argparse
+import gymnasium as gym
 import os
 import numpy as np
 from ns3gym import ns3env
 import matplotlib.pyplot as plt
 
 # Environment initialization
-port = 5553
+parser = argparse.ArgumentParser(description="Run the linear mesh agent")
+parser.add_argument("--episodes", type=int, default=25)
+parser.add_argument("--distance", type=float, default=500, help="Inter-node distance in meters")
+args = parser.parse_args()
+if args.episodes < 1:
+    parser.error("--episodes must be positive")
+
+port = 0
 simTime = 20 # seconds
 startSim = True
 stepTime = 0.1 # seconds
@@ -17,7 +24,7 @@ seed = 122
 simArgs = {"--simTime": simTime,
            "--testArg": 123,
            "--nodeNum": 5,
-           "--distance": 500}
+           "--distance": args.distance}
 debug = False
 
 env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=seed, simArgs=simArgs, debug=debug)
@@ -25,12 +32,13 @@ env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=see
 # Q and rewards
 stateNum = 11
 actionNum = 10
-factor = np.uint(100/(stateNum-1))
+factor = 100 // (stateNum - 1)
+contention_windows = np.linspace(1, int(env.action_space.high[0]), actionNum, dtype=np.uint32)
 print(stateNum, actionNum, factor)
-Q0 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float)
-Q1 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float)
-Q2 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float)
-Q3 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float)
+Q0 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float64)
+Q1 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float64)
+Q2 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float64)
+Q3 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float64)
 
 sigma = 0.1
 Q0 = np.random.randn(stateNum, stateNum, stateNum, actionNum) * sigma
@@ -44,7 +52,7 @@ iterations = []
 # Parameters
 alpha = 0.2
 discount = 0.6
-episodes = 25
+episodes = args.episodes
 
 learning = True
 
@@ -61,8 +69,8 @@ for episode in range(episodes):
         env.simSeed = 0 # random seed
         learning = False
 
-    state = env.reset()
-    state = np.uint(np.array(state, dtype=np.uint32) / factor)
+    state, _ = env.reset()
+    state = np.minimum(state // factor, stateNum - 1)
     state = state[1:-1]
     done = False
     t_reward = 0
@@ -90,19 +98,20 @@ for episode in range(episodes):
             action0 = np.argmax(Q0[a,b,c, :])
             action1 = np.argmax(Q1[a,b,c, :])
             action2 = np.argmax(Q2[a,b,c, :])
-            action3 = np.argmax(Q3[a,b,c, :]) 
+            action3 = np.argmax(Q3[a,b,c, :])
 
         action0 = np.unravel_index(action0, Q0.shape)[-1]
         action1 = np.unravel_index(action1, Q1.shape)[-1]
         action2 = np.unravel_index(action2, Q2.shape)[-1]
         action3 = np.unravel_index(action3, Q3.shape)[-1]
 
-        action = np.array([action0, action1, action2, action3, 0], dtype=np.uint)
-        action = action * 5*factor + 1
+        action = np.array([action0, action1, action2, action3, 0], dtype=np.uint32)
+        action = contention_windows[action]
         print(action)
 
-        state, reward, done, info = env.step(action)
-        state = np.uint(np.array(state, dtype=np.uint32) / factor)
+        state, reward, terminated, truncated, info = env.step(action)
+        done = terminated or truncated
+        state = np.minimum(state // factor, stateNum - 1)
         state = state[1:-1]
 
         t_reward += reward
@@ -113,7 +122,7 @@ for episode in range(episodes):
             Q2[a,b,c, action2] += alpha * (reward + discount * np.max(Q2[x,y,z, :]) - Q2[a,b,c, action2])
             Q3[a,b,c, action3] += alpha * (reward + discount * np.max(Q3[x,y,z, :]) - Q3[a,b,c, action3])
         print(np.max(Q1), reward)
-    
+
 
     print(episode, " Total reward:", t_reward)
     rewards.append(t_reward)
@@ -123,16 +132,11 @@ for episode in range(episodes):
 env.close()
 
 # Plot results
-def chunks_func(l, n):
-    n = max(1, n)
-    return (l[i:i+n] for i in xrange(0, len(l), n))
-
 size = episodes
-#chunks = list(chunk_list(rewards, size))
 rewards = np.array(rewards)
-print("mean value: ", np.mean(rewards[10:]), " std:", np.std(rewards[10:]),)
+summary = rewards[10:] if len(rewards) > 10 else rewards
+print("mean value: ", np.mean(summary), " std:", np.std(summary))
 chunks = np.array_split(rewards, size)
-#chunks = chunks_func(rewards, size)
 averages = [sum(chunk) / len(chunk) for chunk in chunks]
 
 

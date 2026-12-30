@@ -40,7 +40,7 @@ MyGymEnv::MyGymEnv ()
   m_currentChannel = 0;
   m_collisionTh = 3;
   m_channelNum = 1;
-  m_channelOccupation.clear();
+  m_lastObservation.resize(m_channelNum);
 }
 
 MyGymEnv::MyGymEnv (uint32_t channelNum)
@@ -50,7 +50,7 @@ MyGymEnv::MyGymEnv (uint32_t channelNum)
   m_currentChannel = 0;
   m_collisionTh = 3;
   m_channelNum = channelNum;
-  m_channelOccupation.clear();
+  m_lastObservation.resize(m_channelNum);
 }
 
 MyGymEnv::~MyGymEnv ()
@@ -121,9 +121,8 @@ MyGymEnv::GetObservation()
   std::vector<uint32_t> shape = {m_channelNum,};
   Ptr<OpenGymBoxContainer<uint32_t> > box = CreateObject<OpenGymBoxContainer<uint32_t> >(shape);
 
-  for (uint32_t i = 0; i < m_channelOccupation.size(); ++i) {
-    uint32_t value = m_channelOccupation.at(i);
-    box->AddValue(value);
+  for (uint32_t occupied : m_lastObservation) {
+    box->AddValue(occupied);
   }
 
   NS_LOG_UNCOND ("MyGetObservation: " << box);
@@ -205,6 +204,7 @@ MyGymEnv::PerformCca (Ptr<MyGymEnv> entity, uint32_t channelId, Ptr<const Spectr
   entity->CollectChannelOccupation(channelId, busy);
 
   if (entity->CheckIfReady()){
+    entity->m_lastObservation = entity->m_channelOccupation;
     entity->Notify();
     entity->ClearObs();
   }

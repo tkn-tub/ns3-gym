@@ -39,13 +39,14 @@ main (int argc, char *argv[])
 
   CommandLine cmd;
   // required parameters for OpenGym interface
-  cmd.AddValue ("openGymPort", "Port number for OpenGym env. Default: 5555", openGymPort);
+  cmd.AddValue ("openGymPort", "Port for agent 1. Agent 2 uses the next port. Default: 5555", openGymPort);
   cmd.AddValue ("simSeed", "Seed for random generator. Default: 1", simSeed);
   // optional parameters
   cmd.AddValue ("simTime", "Simulation time in seconds. Default: 10s", simulationTime);
   cmd.AddValue ("stepTime", "Gym Env step time in seconds. Default: 0.1s", envStepTime);
   cmd.AddValue ("testArg", "Extra simulation argument. Default: 0", testArg);
   cmd.Parse (argc, argv);
+  NS_ABORT_MSG_IF (openGymPort == 0 || openGymPort >= 65535, "The base port must be in [1, 65534]");
 
   NS_LOG_UNCOND("Ns3Env parameters:");
   NS_LOG_UNCOND("--simulationTime: " << simulationTime);
@@ -59,15 +60,13 @@ main (int argc, char *argv[])
 
   // OpenGym Env for agent 1
   uint32_t agentId = 1;
-  openGymPort = 5555;
   Ptr<OpenGymInterface> openGymInterface1 = CreateObject<OpenGymInterface> (openGymPort);
   Ptr<MyGymEnv> myGymEnv1 = CreateObject<MyGymEnv> (agentId, Seconds(envStepTime));
   myGymEnv1->SetOpenGymInterface(openGymInterface1);
 
   // OpenGym Env for agent 2
   agentId = 2;
-  openGymPort = 5556;
-  Ptr<OpenGymInterface> openGymInterface2 = CreateObject<OpenGymInterface> (openGymPort);
+  Ptr<OpenGymInterface> openGymInterface2 = CreateObject<OpenGymInterface> (openGymPort + 1);
   Ptr<MyGymEnv> myGymEnv2 = CreateObject<MyGymEnv> (agentId, Seconds(envStepTime));
   myGymEnv2->SetOpenGymInterface(openGymInterface2);
 

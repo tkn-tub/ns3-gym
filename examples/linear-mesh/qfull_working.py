@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-import time
-import gym
+import argparse
+import gymnasium as gym
 import os
 import numpy as np
 from ns3gym import ns3env
 import matplotlib.pyplot as plt
 
 # Environment initialization
-port = 5553
+parser = argparse.ArgumentParser(description="Run the linear mesh agent")
+parser.add_argument("--episodes", type=int, default=10)
+parser.add_argument("--distance", type=float, default=500, help="Inter-node distance in meters")
+args = parser.parse_args()
+if args.episodes < 1:
+    parser.error("--episodes must be positive")
+
+port = 0
 simTime = 10 # seconds
 startSim = True
 stepTime = 0.1 # seconds
@@ -17,16 +24,16 @@ seed = 122
 simArgs = {"--simTime": simTime,
            "--testArg": 123,
            "--nodeNum": 5,
-           "--distance": 500}
+           "--distance": args.distance}
 debug = False
 
 env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=seed, simArgs=simArgs, debug=debug)
 
 # Q and rewards
-Q0 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float)
-Q1 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float)
-Q2 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float)
-Q3 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float)
+Q0 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float64)
+Q1 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float64)
+Q2 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float64)
+Q3 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float64)
 
 rewards = []
 iterations = []
@@ -34,7 +41,7 @@ iterations = []
 # Parameters
 alpha = 0.75
 discount = 0.95
-episodes = 10
+episodes = args.episodes
 
 def calculate_q_diff(obs):
     obs = np.array(obs)
@@ -45,8 +52,8 @@ def calculate_q_diff(obs):
 # Episodes
 for episode in range(episodes):
     # Refresh state
-    state = env.reset()
-    state = np.uint(np.array(state, dtype=np.uint32) / 25)
+    state, _ = env.reset()
+    state = np.minimum(state // 25, Q0.shape[0] - 1)
     state = state[1:-1]
     done = False
     t_reward = 0
@@ -71,12 +78,13 @@ for episode in range(episodes):
         action2 = np.unravel_index(action2, Q2.shape)[-1]
         action3 = np.unravel_index(action3, Q3.shape)[-1]
 
-        action = np.array([action0, action1, action2, action3, 0], dtype=np.uint)
+        action = np.array([action0, action1, action2, action3, 0], dtype=np.uint32)
         action = action * 25 + 5
         #print(action)
 
-        state, reward, done, info = env.step(action)
-        state = np.uint(np.array(state, dtype=np.uint32) / 25)
+        state, reward, terminated, truncated, info = env.step(action)
+        done = terminated or truncated
+        state = np.minimum(state // 25, Q0.shape[0] - 1)
         #state = calculate_q_diff(state)
         state = state[1:-1]
 
@@ -96,15 +104,9 @@ for episode in range(episodes):
 env.close()
 
 # Plot results
-def chunks_func(l, n):
-    n = max(1, n)
-    return (l[i:i+n] for i in xrange(0, len(l), n))
-
 size = episodes
-#chunks = list(chunk_list(rewards, size))
 rewards = np.array(rewards)
 chunks = np.array_split(rewards, size)
-#chunks = chunks_func(rewards, size)
 averages = [sum(chunk) / len(chunk) for chunk in chunks]
 
 plt.plot(averages)

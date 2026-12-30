@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-import scipy.io as io
-import gym
-import tensorflow as tf
-import tensorflow.contrib.slim as slim
+import argparse
 import numpy as np
 import matplotlib.pyplot as plt
 from tensorflow import keras
@@ -17,25 +14,32 @@ class DqnAgent(object):
         super(DqnAgent, self).__init__()
         self.model = keras.Sequential()
         self.model.add(keras.layers.Dense(inNum, input_shape=(inNum,), activation='relu'))
-        self.model.add(keras.layers.Dense(outNum, activation='softmax'))
-        self.model.compile(optimizer=tf.train.AdamOptimizer(0.001),
-                           loss='categorical_crossentropy',
-                           metrics=['accuracy'])
+        self.model.add(keras.layers.Dense(outNum, activation='linear'))
+        self.model.compile(optimizer=keras.optimizers.Adam(learning_rate=0.001),
+                           loss='mse')
 
     def get_action(self, state):
-        return np.argmax(self.model.predict(state)[0])
+        return np.argmax(self.model(state, training=False).numpy()[0])
 
     def predict(self, next_state):
-        return self.model.predict(next_state)[0]
+        return self.model(next_state, training=False).numpy()[0]
 
     def fit(self, state, target, action):
-        target_f = self.model.predict(state)
+        target_f = self.model(state, training=False).numpy()
         target_f[0][action] = target
-        self.model.fit(state, target_f, epochs=1, verbose=0)
+        self.model.train_on_batch(state, target_f)
 
+
+parser = argparse.ArgumentParser(description="Train the example Q-network")
+parser.add_argument("--episodes", type=int, default=50)
+parser.add_argument("--max-steps", type=int, default=100)
+parser.add_argument("--no-plot", action="store_true")
+args = parser.parse_args()
+if args.episodes < 1 or args.max_steps < 1:
+    parser.error("episodes and max-steps must be positive")
 
 # Environment initialization
-port = 5561
+port = 0
 simTime = 10 # seconds
 startSim = True
 stepTime = 0.05 # seconds
@@ -43,11 +47,11 @@ seed = 132
 simArgs = {"--simTime": simTime,
            "--testArg": 123,
            "--nodeNum": 5,
-           "--distance": 500}
+           "--distance": 10}
 debug = False
 
-env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=seed, simArgs=simArgs, debug=debug)
-#env = gym.make('ns3-v0')
+env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=seed, simArgs=simArgs, debug=debug, build=False)
+#env = gym.make("ns3-v0", build=False)
 
 ob_space = env.observation_space
 ac_space = env.action_space
@@ -64,9 +68,8 @@ agent1 = DqnAgent(inputQueues, cwSize)
 agent2 = DqnAgent(inputQueues, cwSize)
 agent3 = DqnAgent(inputQueues, cwSize)
 
-total_episodes = 50
-max_env_steps = 100
-env._max_episode_steps = max_env_steps
+total_episodes = args.episodes
+max_env_steps = args.max_steps
 
 epsilon = 1.0               # exploration rate
 epsilon_min = 0.01
@@ -77,8 +80,8 @@ rew_history = []
 
 for e in range(total_episodes):
 
-    state = env.reset()
-    state = np.reshape(state, [1, s_size])
+    state, _ = env.reset()
+    state = np.asarray(state, dtype=np.float32).reshape(1, s_size)
     rewardsum = 0
     for time in range(max_env_steps):
 
@@ -96,14 +99,10 @@ for e in range(total_episodes):
 
         # Step
         actionVec = [action0, action1, action2, action3, 100]
-        next_state, reward, done, _ = env.step(actionVec)
+        next_state, reward, terminated, truncated, _ = env.step(actionVec)
+        done = terminated or truncated
 
-        if done:
-            print("episode: {}/{}, time: {}, rew: {}, eps: {:.2}"
-                  .format(e, total_episodes, time, rewardsum, epsilon))
-            break
-
-        next_state = np.reshape(next_state, [1, s_size])
+        next_state = np.asarray(next_state, dtype=np.float32).reshape(1, s_size)
 
         # Train
         target0 = reward
@@ -111,7 +110,7 @@ for e in range(total_episodes):
         target2 = reward
         target3 = reward
 
-        if not done:
+        if not terminated:
             target0 = reward + 0.95 * np.amax(agent0.predict(next_state[:,0:2]))
             target1 = reward + 0.95 * np.amax(agent1.predict(next_state[:,1:3]))
             target2 = reward + 0.95 * np.amax(agent2.predict(next_state[:,2:4]))
@@ -124,21 +123,19 @@ for e in range(total_episodes):
 
         state = next_state
         rewardsum += reward
-        if epsilon > epsilon_min: epsilon *= epsilon_decay
-        
-    time_history.append(time)
+        epsilon = max(epsilon_min, epsilon * epsilon_decay)
+        if done:
+            break
+
+    time_history.append(time + 1)
     rew_history.append(rewardsum)
+    print(f"Episode {e + 1}/{total_episodes}: steps={time + 1}, reward={rewardsum}", flush=True)
 
-#for n in range(2 ** s_size):
-#    state = [n >> i & 1 for i in range(0, 2)]
-#    state = np.reshape(state, [1, s_size])
-#    print("state " + str(state) 
-#        + " -> prediction " + str(model.predict(state)[0])
-#        )
+env.close()
+if args.no_plot:
+    raise SystemExit(0)
 
-#print(model.get_config())
-#print(model.to_json())
-#print(model.get_weights())
+import scipy.io as io
 
 plt.plot(range(len(time_history)), time_history)
 plt.plot(range(len(rew_history)), rew_history)
@@ -161,7 +158,7 @@ for i in range(101):
         curve1[i,j] = agent1.get_action(state)
         curve2[i,j] = agent2.get_action(state)
         curve3[i,j] = agent3.get_action(state)
-        
+
 print("Save curves to MATLAB file")
 io.savemat("curves_2d.mat", {
                 '0':curve0,

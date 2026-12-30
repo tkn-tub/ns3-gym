@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ns3gym"
+version = "0.2.0"
+description = "Gymnasium environments backed by ns-3"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "gymnasium>=1.0,<2",
+  "numpy>=1.26,<3",
+  "protobuf>=6.31.1,<8",
+  "pyzmq>=25,<28",
+]
+
+[tool.setuptools.packages.find]
+include = ["ns3gym"]

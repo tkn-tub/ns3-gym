@@ -21,11 +21,14 @@ parser.add_argument('--iterations',
                     type=int,
                     default=1,
                     help='Number of iterations, Default: 1')
+parser.add_argument("--port", type=int, default=5555, help="OpenGym port")
 args = parser.parse_args()
 startSim = bool(args.start)
 iterationNum = int(args.iterations)
+if iterationNum < 1:
+    parser.error("--iterations must be positive")
 
-port = 5555
+port = args.port
 simTime = 10 # seconds
 stepTime = 0.5  # seconds
 seed = 12
@@ -33,9 +36,6 @@ simArgs = {"--duration": simTime,}
 debug = False
 
 env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=seed, simArgs=simArgs, debug=debug)
-# simpler:
-#env = ns3env.Ns3Env()
-env.reset()
 
 ob_space = env.observation_space
 ac_space = env.action_space
@@ -63,13 +63,14 @@ def get_agent(obs):
 
 # initialize variable
 get_agent.tcpAgents = {}
-get_agent.ob_space = ob_space
-get_agent.ac_space = ac_space
 
 try:
     while True:
         print("Start iteration: ", currIt)
-        obs = env.reset()
+        obs, _ = env.reset()
+        get_agent.tcpAgents.clear()
+        get_agent.ob_space = env.observation_space
+        get_agent.ac_space = env.action_space
         reward = 0
         done = False
         info = None
@@ -85,7 +86,8 @@ try:
             print("---action: ", action)
 
             print("Step: ", stepIdx)
-            obs, reward, done, info = env.step(action)
+            obs, reward, terminated, truncated, info = env.step(action)
+            done = terminated or truncated
             print("---obs, reward, done, info: ", obs, reward, done, info)
 
             # get existing agent of create new TCP agent if needed
@@ -93,8 +95,6 @@ try:
 
             if done:
                 stepIdx = 0
-                if currIt + 1 < iterationNum:
-                    env.reset()
                 break
 
         currIt += 1

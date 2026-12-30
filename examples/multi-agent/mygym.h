@@ -22,6 +22,7 @@
 #ifndef MY_GYM_ENTITY_H
 #define MY_GYM_ENTITY_H
 
+#include "ns3/nstime.h"
 #include "ns3/opengym-module.h"
 
 namespace ns3 {

@@ -21,22 +21,22 @@ parser.add_argument('--iterations',
                     type=int,
                     default=1,
                     help='Number of iterations, Default: 1')
+parser.add_argument("--distance", type=float, default=10, help="Inter-node distance in meters")
 args = parser.parse_args()
 startSim = bool(args.start)
 iterationNum = int(args.iterations)
 
-port = 5551
+port = 0 if startSim else 5551
 simTime = 10 # seconds
 stepTime = 0.1  # seconds
 seed = 0
 simArgs = {"--simTime": simTime,
            "--testArg": 123,
            "--nodeNum": 5,
-           "--distance": 500}
+           "--distance": args.distance}
 debug = False
 
 env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=seed, simArgs=simArgs, debug=debug)
-env.reset()
 
 ob_space = env.observation_space
 ac_space = env.action_space
@@ -55,7 +55,7 @@ def get_no_op_action(obs):
 try:
     while True:
         print("Start iteration: ", currIt)
-        obs = env.reset()
+        obs, _ = env.reset()
         reward = 0
         print("Step: ", stepIdx)
         print("---obs: ", obs)
@@ -63,11 +63,12 @@ try:
         while True:
             stepIdx += 1
 
-            allRxPkts += reward
             action = get_no_op_action(obs)
             print("---action: ", action)
 
-            obs, reward, done, info = env.step(action)
+            obs, reward, terminated, truncated, info = env.step(action)
+            done = terminated or truncated
+            allRxPkts += reward
             print("Step: ", stepIdx)
             print("---obs, reward, done, info: ", obs, reward, done, info)
 
@@ -76,8 +77,6 @@ try:
                 print("All rx pkts num: ", allRxPkts)
                 allRxPkts = 0
 
-                if currIt + 1 < iterationNum:
-                    env.reset()
                 break
 
         currIt += 1

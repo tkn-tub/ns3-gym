@@ -24,8 +24,9 @@
 #include "ns3/opengym-module.h"
 #include "ns3/mobility-module.h"
 #include "ns3/wifi-module.h"
-#include "ns3/internet-module.h"
+#include "ns3/propagation-module.h"
 #include "ns3/spectrum-module.h"
+#include "ns3/internet-module.h"
 #include "ns3/stats-module.h"
 #include "ns3/flow-monitor-module.h"
 #include "ns3/traffic-control-module.h"
@@ -38,11 +39,13 @@ NS_LOG_COMPONENT_DEFINE ("OpenGym");
 /*
 Define observation space
 */
+Ptr<WifiMacQueue> GetQueue(Ptr<Node> node);
+
 Ptr<OpenGymSpace> MyGetObservationSpace(void)
 {
   uint32_t nodeNum = NodeList::GetNNodes ();
   float low = 0.0;
-  float high = 100.0;
+  float high = GetQueue(NodeList::GetNode(0))->GetMaxSize().GetValue();
   std::vector<uint32_t> shape = {nodeNum,};
   std::string dtype = TypeNameGet<uint32_t> ();
   Ptr<OpenGymBoxSpace> space = CreateObject<OpenGymBoxSpace> (low, high, shape, dtype);
@@ -207,14 +210,14 @@ main (int argc, char *argv[])
 
   // define datarates
   std::vector<std::string> dataRates;
-  dataRates.push_back("OfdmRate1_5MbpsBW5MHz");
-  dataRates.push_back("OfdmRate2_25MbpsBW5MHz");
-  dataRates.push_back("OfdmRate3MbpsBW5MHz");
-  dataRates.push_back("OfdmRate4_5MbpsBW5MHz");
-  dataRates.push_back("OfdmRate6MbpsBW5MHz");
-  dataRates.push_back("OfdmRate9MbpsBW5MHz");
-  dataRates.push_back("OfdmRate12MbpsBW5MHz");
-  dataRates.push_back("OfdmRate13_5MbpsBW5MHz");
+  dataRates.push_back("OfdmRate6Mbps");
+  dataRates.push_back("OfdmRate9Mbps");
+  dataRates.push_back("OfdmRate12Mbps");
+  dataRates.push_back("OfdmRate18Mbps");
+  dataRates.push_back("OfdmRate24Mbps");
+  dataRates.push_back("OfdmRate36Mbps");
+  dataRates.push_back("OfdmRate48Mbps");
+  dataRates.push_back("OfdmRate54Mbps");
   uint32_t dataRateId = 1;
 
 
@@ -251,21 +254,17 @@ main (int argc, char *argv[])
 
   // WiFi device
   WifiHelper wifi;
-  wifi.SetStandard (WIFI_STANDARD_80211p);
+  wifi.SetStandard (WIFI_STANDARD_80211a);
 
   // Channel
-  SpectrumWifiPhyHelper spectrumPhy = SpectrumWifiPhyHelper ();
-  Ptr<MultiModelSpectrumChannel> spectrumChannel = CreateObject<MultiModelSpectrumChannel> ();
+  SpectrumWifiPhyHelper phy;
+  Ptr<MultiModelSpectrumChannel> channel = CreateObject<MultiModelSpectrumChannel> ();
 
-  spectrumPhy.SetChannel (spectrumChannel);
-  spectrumPhy.SetErrorRateModel (errorModelType);
-  spectrumPhy.Set ("Frequency", UintegerValue (5200));
-  spectrumPhy.Set ("ChannelWidth", UintegerValue (5));
-  spectrumPhy.Set ("ShortGuardEnabled", BooleanValue (false));
-
-  Config::SetDefault ("ns3::WifiPhy::CcaMode1Threshold", DoubleValue (-82.0));
-  Config::SetDefault ("ns3::WifiPhy::Frequency", UintegerValue (5200));
-  Config::SetDefault ("ns3::WifiPhy::ChannelWidth", UintegerValue (5));
+  phy.SetChannel (channel);
+  phy.SetErrorRateModel (errorModelType);
+  // Channel 40 is centered at 5200 MHz.
+  phy.Set ("ChannelSettings", StringValue ("{40, 20, BAND_5GHZ, 0}"));
+  phy.Set ("CcaEdThreshold", DoubleValue (-82.0));
 
   // Channel
   Ptr<FriisPropagationLossModel> lossModel = CreateObject<FriisPropagationLossModel> ();
@@ -273,9 +272,9 @@ main (int argc, char *argv[])
   if (enableFading) {
     lossModel->SetNext (fadingModel);
   }
-  spectrumChannel->AddPropagationLossModel (lossModel);
+  channel->AddPropagationLossModel (lossModel);
   Ptr<ConstantSpeedPropagationDelayModel> delayModel = CreateObject<ConstantSpeedPropagationDelayModel> ();
-  spectrumChannel->SetPropagationDelayModel (delayModel);
+  channel->SetPropagationDelayModel (delayModel);
 
   // Add MAC and set DataRate
   WifiMacHelper wifiMac;
@@ -295,7 +294,7 @@ main (int argc, char *argv[])
                    "QosSupported", BooleanValue (false));
 
   // Install wifi device
-  NetDeviceContainer devices = wifi.Install (spectrumPhy, wifiMac, nodes);
+  NetDeviceContainer devices = wifi.Install (phy, wifiMac, nodes);
 
   // Mobility model
   MobilityHelper mobility;

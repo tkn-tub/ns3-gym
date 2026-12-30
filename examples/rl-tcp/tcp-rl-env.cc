@@ -26,6 +26,7 @@
 #include "ns3/simulator.h"
 #include "ns3/tcp-socket-base.h"
 #include <vector>
+#include <limits>
 #include <numeric>
 
 
@@ -280,7 +281,8 @@ TcpEventGymEnv::GetObservationSpace()
   // ECN state
   uint32_t parameterNum = 15;
   float low = 0.0;
-  float high = 1000000000.0;
+  // The wire carries uint32 values, including the initial UINT32_MAX ssThresh.
+  float high = std::numeric_limits<float>::infinity();
   std::vector<uint32_t> shape = {parameterNum,};
   std::string dtype = TypeNameGet<uint64_t> ();
 
@@ -474,7 +476,8 @@ TcpTimeStepGymEnv::GetObservationSpace()
   // throughput
   uint32_t parameterNum = 16;
   float low = 0.0;
-  float high = 1000000000.0;
+  // The wire carries uint32 values, including the initial UINT32_MAX ssThresh.
+  float high = std::numeric_limits<float>::infinity();
   std::vector<uint32_t> shape = {parameterNum,};
   std::string dtype = TypeNameGet<uint64_t> ();
 
