@@ -56,18 +56,13 @@ Ptr<OpenGymSpace> MyGetActionSpace(void)
 /*
 Define game over condition
 */
+static uint32_t endAfterSteps = 0;
+
 bool MyGetGameOver(void)
 {
-
-  bool isGameOver = false;
-  bool test = false;
-  static float stepCounter = 0.0;
-  stepCounter += 1;
-  if (stepCounter == 10 && test) {
-      isGameOver = true;
-  }
-  NS_LOG_UNCOND ("MyGetGameOver: " << isGameOver);
-  return isGameOver;
+  static uint32_t observations = 0;
+  ++observations;
+  return endAfterSteps > 0 && observations > endAfterSteps;
 }
 
 /*
@@ -148,6 +143,7 @@ main (int argc, char *argv[])
   // optional parameters
   cmd.AddValue ("simTime", "Simulation time in seconds. Default: 10s", simulationTime);
   cmd.AddValue ("testArg", "Extra simulation argument. Default: 0", testArg);
+  cmd.AddValue ("endAfterSteps", "Terminate after this many actions (zero disables)", endAfterSteps);
   cmd.Parse (argc, argv);
 
   NS_LOG_UNCOND("Ns3Env parameters:");

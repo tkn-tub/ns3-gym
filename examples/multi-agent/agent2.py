@@ -26,7 +26,7 @@ iterationNum = 3
 
 try:
     while True:
-        obs = env.reset()
+        obs, _ = env.reset()
         print("Step: ", stepIdx)
         print("---obs: ", obs)
 
@@ -36,7 +36,8 @@ try:
             print("---action: ", action)
 
             print("Step: ", stepIdx)
-            obs, reward, done, info = env.step(action)
+            obs, reward, terminated, truncated, info = env.step(action)
+            done = terminated or truncated
             print("---obs, reward, done, info: ", obs, reward, done, info)
 
             input("press enter....")

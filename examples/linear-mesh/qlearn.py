@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import time
-import gym
+import gymnasium as gym
 import os
 import numpy as np
 from ns3gym import ns3env
@@ -23,7 +23,7 @@ debug = False
 env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=seed, simArgs=simArgs, debug=debug)
 
 # Q and rewards
-Q = np.zeros(shape=(5, 11, 10), dtype=np.float)
+Q = np.zeros(shape=(5, 11, 10), dtype=np.float64)
 action = np.zeros(shape=(5), dtype=np.uint)
 
 rewards = []
@@ -37,7 +37,7 @@ episodes = 10
 # Episodes
 for episode in range(episodes):
     # Refresh state
-    state = env.reset()
+    state, _ = env.reset()
     #print('state:', state)
     state = np.uint(np.array(state, dtype=np.uint32) / 10)
     done = False
@@ -56,7 +56,8 @@ for episode in range(episodes):
 
         saction = np.uint(action * 100) + 1
         #print("action", saction)
-        state, reward, done, info = env.step(saction)
+        state, reward, terminated, truncated, info = env.step(saction)
+        done = terminated or truncated
         #print('state:', state, reward, done)
         state = np.uint(np.array(state) / 10 )
 

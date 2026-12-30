@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import time
-import gym
+import gymnasium as gym
 import os
 import numpy as np
 from ns3gym import ns3env
@@ -27,10 +27,10 @@ stateNum = 11
 actionNum = 10
 factor = np.uint(100/(stateNum-1))
 print(stateNum, actionNum, factor)
-Q0 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float)
-Q1 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float)
-Q2 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float)
-Q3 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float)
+Q0 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float64)
+Q1 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float64)
+Q2 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float64)
+Q3 = np.zeros(shape=(stateNum, stateNum, stateNum, actionNum), dtype=np.float64)
 
 sigma = 0.1
 Q0 = np.random.randn(stateNum, stateNum, stateNum, actionNum) * sigma
@@ -61,7 +61,7 @@ for episode in range(episodes):
         env.simSeed = 0 # random seed
         learning = False
 
-    state = env.reset()
+    state, _ = env.reset()
     state = np.uint(np.array(state, dtype=np.uint32) / factor)
     state = state[1:-1]
     done = False
@@ -101,7 +101,8 @@ for episode in range(episodes):
         action = action * 5*factor + 1
         print(action)
 
-        state, reward, done, info = env.step(action)
+        state, reward, terminated, truncated, info = env.step(action)
+        done = terminated or truncated
         state = np.uint(np.array(state, dtype=np.uint32) / factor)
         state = state[1:-1]
 

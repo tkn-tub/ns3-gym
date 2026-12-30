@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import time
-import gym
+import gymnasium as gym
 import os
 import numpy as np
 from ns3gym import ns3env
@@ -23,10 +23,10 @@ debug = False
 env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=seed, simArgs=simArgs, debug=debug)
 
 # Q and rewards
-Q0 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float)
-Q1 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float)
-Q2 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float)
-Q3 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float)
+Q0 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float64)
+Q1 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float64)
+Q2 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float64)
+Q3 = np.zeros(shape=(5, 5, 5, 4), dtype=np.float64)
 
 rewards = []
 iterations = []
@@ -45,7 +45,7 @@ def calculate_q_diff(obs):
 # Episodes
 for episode in range(episodes):
     # Refresh state
-    state = env.reset()
+    state, _ = env.reset()
     state = np.uint(np.array(state, dtype=np.uint32) / 25)
     state = state[1:-1]
     done = False
@@ -75,7 +75,8 @@ for episode in range(episodes):
         action = action * 25 + 5
         #print(action)
 
-        state, reward, done, info = env.step(action)
+        state, reward, terminated, truncated, info = env.step(action)
+        done = terminated or truncated
         state = np.uint(np.array(state, dtype=np.uint32) / 25)
         #state = calculate_q_diff(state)
         state = state[1:-1]

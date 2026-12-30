@@ -35,7 +35,7 @@ currIt = 0
 try:
     while True:
         print("Start iteration: ", currIt)
-        obs = env.reset()
+        obs, _ = env.reset()
         print("Step: ", stepIdx)
         print("---obs: ", obs)
 
@@ -45,7 +45,8 @@ try:
             print("---action: ", action)
 
             print("Step: ", stepIdx)
-            obs, reward, done, info = env.step(action)
+            obs, reward, terminated, truncated, info = env.step(action)
+            done = terminated or truncated
             print("---obs, reward, done, info: ", obs, reward, done, info)
             myVector = obs["myVector"]
             myValue = obs["myValue"]

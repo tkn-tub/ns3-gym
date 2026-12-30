@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-import gym
+import gymnasium as gym
 import tensorflow as tf
 import tensorflow.contrib.slim as slim
 import numpy as np
@@ -38,7 +38,7 @@ rew_history = []
 
 for e in range(total_episodes):
 
-    state = env.reset()
+    state, _ = env.reset()
     state = np.reshape(state, [1, s_size])
     rewardsum = 0
     for time in range(max_env_steps):
@@ -50,7 +50,8 @@ for e in range(total_episodes):
             action = np.argmax(model.predict(state)[0])
 
         # Step
-        next_state, reward, done, _ = env.step(action)
+        next_state, reward, terminated, truncated, _ = env.step(action)
+        done = terminated or truncated
 
         if done:
             print("episode: {}/{}, time: {}, rew: {}, eps: {:.2}"

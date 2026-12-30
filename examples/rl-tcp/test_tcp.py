@@ -69,7 +69,7 @@ get_agent.ac_space = ac_space
 try:
     while True:
         print("Start iteration: ", currIt)
-        obs = env.reset()
+        obs, _ = env.reset()
         reward = 0
         done = False
         info = None
@@ -85,7 +85,8 @@ try:
             print("---action: ", action)
 
             print("Step: ", stepIdx)
-            obs, reward, done, info = env.step(action)
+            obs, reward, terminated, truncated, info = env.step(action)
+            done = terminated or truncated
             print("---obs, reward, done, info: ", obs, reward, done, info)
 
             # get existing agent of create new TCP agent if needed

@@ -55,7 +55,7 @@ def get_no_op_action(obs):
 try:
     while True:
         print("Start iteration: ", currIt)
-        obs = env.reset()
+        obs, _ = env.reset()
         reward = 0
         print("Step: ", stepIdx)
         print("---obs: ", obs)
@@ -67,7 +67,8 @@ try:
             action = get_no_op_action(obs)
             print("---action: ", action)
 
-            obs, reward, done, info = env.step(action)
+            obs, reward, terminated, truncated, info = env.step(action)
+            done = terminated or truncated
             print("Step: ", stepIdx)
             print("---obs, reward, done, info: ", obs, reward, done, info)
 

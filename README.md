@@ -1,7 +1,7 @@
 ns3-gym
 ============
 
-[OpenAI Gym](https://gym.openai.com/) is a toolkit for reinforcement learning (RL) widely used in research. The network simulator [ns-3](https://www.nsnam.org/) is the de-facto standard for academic and industry studies in the areas of networking protocols and communication technologies. ns3-gym is a framework that integrates both OpenAI Gym and ns-3 in order to encourage usage of RL in networking research.
+[Gymnasium](https://gymnasium.farama.org/) is a toolkit for reinforcement learning (RL) widely used in research. The network simulator [ns-3](https://www.nsnam.org/) is the de-facto standard for academic and industry studies in the areas of networking protocols and communication technologies. ns3-gym is a framework that integrates Gymnasium and ns-3 in order to encourage usage of RL in networking research.
 
 Installation
 ============
@@ -47,70 +47,49 @@ It is important to use the `opengym` as the name of the ns3-gym app directory.
 ```
 cd ../../
 ./ns3 configure --enable-examples
-./ns3 build
+cmake --build cmake-cache --target opengym
 ```
-Note: Opengym Protocol Buffer messages (C++ and Python) are build during configure.
+The ns-3 build generates the C++ Protobuf bindings. Build and install the
+Python wheel separately from the same schema using Python 3.10 or later:
 
-6. Install ns3gym located in model/ns3gym (Python3 required)
-```
-cd ./contrib/opengym/
-```
-```
-pip3 install --user ./model/ns3gym
-```
-or
-```
-python3 -m venv ns3gym-venv
-source ./ns3gym-venv/bin/activate
-pip3 install ./model/ns3gym
+```bash
+python3 -m venv .venv-ns3gym
+source .venv-ns3gym/bin/activate
+python -m pip install -r contrib/opengym/tools/wheel-build-requirements.txt
+PYTHON=python bash contrib/opengym/tools/build-wheel.sh "$PWD/dist"
+python -m pip install dist/ns3gym-*.whl
+python contrib/opengym/test/smoke_ns340.py
 ```
 
-7. (Optional) Install all libraries required by your agent (like tensorflow, keras, etc.).
-
-8. Run example:
-```
-cd ./contrib/opengym/examples/opengym/ 
-./simple_test.py
-```
-
-9. (Optional) Start ns-3 simulation script and Gym agent separately in two terminals (useful for debugging):
-```
-# Terminal 1
-./ns3 run "opengym"
-
-# Terminal 2
-cd ./contrib/opengym/examples/opengym/ 
-./test.py --start=0
-```
-
-
-Examples
-========
-
-All examples can be found [here](./examples/).
+The wheel builder stages its inputs and uses a fixed default
+`SOURCE_DATE_EPOCH`. Build twice with the same pinned toolchain and compare
+the wheel files with `cmp` to verify reproducibility.
+See the [ai1 validation results](doc/gymnasium-validation.md) for the tested versions and commands.
 
 ## Basic Interface
 
-1. Example Python script. Note, that `gym.make('ns3-v0')` starts ns-3 simulation script located in current working directory.
+```python
+from ns3gym.ns3env import Ns3Env
+
+env = Ns3Env(sim_name="opengym", build=False)
+try:
+    observation, info = env.reset(seed=17)
+    while True:
+        action = env.action_space.sample()
+        observation, reward, terminated, truncated, info = env.step(action)
+        if terminated or truncated:
+            break
+finally:
+    env.close()
 ```
-import gym
-import ns3gym
-import MyAgent
-from ns3gym import ns3env
 
-#env = gym.make('ns3-v0')  <--- causes some errors with the new OpenAI Gym framework, please use ns3env.Ns3Env()
-env = ns3env.Ns3Env()
-obs = env.reset()
-agent = MyAgent.Agent()
+A scenario's game-over condition terminates the task. Reaching the ns-3
+simulation time limit truncates it. The original ns-3 info string is
+available as `info["ns3_info"]` when supplied by the scenario. For a manually
+launched simulator, set `startSim=False`, provide the same explicit port to
+both processes and configure the seed in ns-3. Start a fresh ns-3 process for
+each subsequent reset in that mode.
 
-while True:
-  action = agent.get_action(obs)
-  obs, reward, done, info = env.step(action)
-
-  if done:
-    break
-env.close()
-```
 2. Any ns-3 simulation script can be used as a Gym environment. This requires only to instantiate OpenGymInterface and implement the ns3-gym C++ interface consisting of the following functions:
 ```
 Ptr<OpenGymSpace> GetObservationSpace();

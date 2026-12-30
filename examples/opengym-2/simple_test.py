@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-import gym
+import gymnasium as gym
 import argparse
 import ns3gym
 
@@ -22,7 +22,7 @@ print("Action space: ", ac_space, ac_space.dtype)
 stepIdx = 0
 
 try:
-    obs = env.reset()
+    obs, _ = env.reset()
     print("Step: ", stepIdx)
     print("---obs: ", obs)
 
@@ -31,7 +31,8 @@ try:
 
         action = env.action_space.sample()
         print("---action: ", action)
-        obs, reward, done, info = env.step(action)
+        obs, reward, terminated, truncated, info = env.step(action)
+        done = terminated or truncated
 
         print("Step: ", stepIdx)
         print("---obs, reward, done, info: ", obs, reward, done, info)

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import time
-import gym
+import gymnasium as gym
 import os
 import numpy as np
 from ns3gym import ns3env
@@ -34,7 +34,7 @@ def get_no_op_action(obs):
 # Episodes
 for episode in range(episodes):
     # Refresh state
-    state = env.reset()
+    state, _ = env.reset()
     done = False
     t_reward = 0
 
@@ -46,7 +46,8 @@ for episode in range(episodes):
 
         i += 1
         action = get_no_op_action(state)
-        state, reward, done, info = env.step(action)
+        state, reward, terminated, truncated, info = env.step(action)
+        done = terminated or truncated
         t_reward += reward
 
     print(episode, " Total reward:", t_reward)

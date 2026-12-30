@@ -1,100 +1,80 @@
 import os
-import sys
-import zmq
-import time
+import signal
+import subprocess
 
+import gymnasium as gym
+from gymnasium import spaces
 import numpy as np
+import zmq
 
-import gym
-from gym import spaces
-from gym.utils import seeding
-from enum import IntEnum
-
-from ns3gym.start_sim import start_sim_script, build_ns3_project
-
-import ns3gym.messages_pb2 as pb
-from google.protobuf.any_pb2 import Any
+from ns3gym import messages_pb2 as pb
+from ns3gym.start_sim import start_sim_script
 
 
 __author__ = "Piotr Gawlowicz"
 __copyright__ = "Copyright (c) 2018, Technische Universität Berlin"
-__version__ = "0.1.0"
 __email__ = "gawlowicz@tkn.tu-berlin.de"
 
 
-class Ns3ZmqBridge(object):
+BOX_DTYPES = {
+    pb.INT: np.dtype("int32"),
+    pb.UINT: np.dtype("uint32"),
+    pb.FLOAT: np.dtype("float32"),
+    pb.DOUBLE: np.dtype("float64"),
+}
+
+
+class Ns3ZmqBridge:
     """docstring for Ns3ZmqBridge"""
-    def __init__(self, port=0, startSim=True, simSeed=0, simArgs={}, debug=False):
-        super(Ns3ZmqBridge, self).__init__()
-        port = int(port)
-        self.port = port
-        self.startSim = startSim
-        self.simSeed = simSeed
-        self.simArgs = simArgs
-        self.envStopped = False
-        self.simPid = None
-        self.wafPid = None
+    def __init__(self, port, start_sim, seed, sim_args, debug, timeout_ms, sim_name, build):
+        self.socket = zmq.Context.instance().socket(zmq.REP)
+        self.socket.setsockopt(zmq.LINGER, 0)
+        self.socket.setsockopt(zmq.RCVTIMEO, timeout_ms)
+        self.socket.setsockopt(zmq.SNDTIMEO, timeout_ms)
         self.ns3Process = None
-
-        context = zmq.Context()
-        self.socket = context.socket(zmq.REP)
-        try:
-            if port == 0 and self.startSim:
-                port = self.socket.bind_to_random_port('tcp://*', min_port=5001, max_port=10000, max_tries=100)
-                print("Got new port for ns3gm interface: ", port)
-
-            elif port == 0 and not self.startSim:
-                print("Cannot use port %s to bind" % str(port) )
-                print("Please specify correct port" )
-                sys.exit()
-
-            else:
-                self.socket.bind ("tcp://*:%s" % str(port))
-
-        except Exception as e:
-            print("Cannot bind to tcp://*:%s as port is already in use" % str(port) )
-            print("Please specify different port or use 0 to get free port" )
-            sys.exit()
-
-        if (startSim == True and simSeed == 0):
-            maxSeed = np.iinfo(np.uint32).max
-            simSeed = np.random.randint(0, maxSeed)
-            self.simSeed = simSeed
-
-        if self.startSim:
-            # run simulation script
-            self.ns3Process = start_sim_script(port, simSeed, simArgs, debug)
-        else:
-            print("Waiting for simulation script to connect on port: tcp://localhost:{}".format(port))
-            print('Please start proper ns-3 simulation script using ./waf --run "..."')
-
-        self._action_space = None
-        self._observation_space = None
-
+        self.newStateRx = False
         self.forceEnvStop = False
-        self.obsData = None
-        self.reward = 0
         self.gameOver = False
         self.gameOverReason = None
-        self.extraInfo = None
-        self.newStateRx = False
+        try:
+            if port:
+                self.socket.bind(f"tcp://127.0.0.1:{port}")
+            elif start_sim:
+                port = self.socket.bind_to_random_port("tcp://127.0.0.1")
+            else:
+                raise ValueError("An explicit port is required for an externally started simulator")
+            if start_sim:
+                self.ns3Process = start_sim_script(port, seed, sim_args, debug, sim_name, build=build)
+        except BaseException:
+            self.socket.close()
+            raise
 
     def close(self):
+        if self.socket.closed:
+            return
         try:
-            if not self.envStopped:
-                self.envStopped = True
-                self.force_env_stop()
-                self.rx_env_state()
+            if self.newStateRx and not self.gameOver:
                 self.send_close_command()
-                self.ns3Process.kill()
-                if self.simPid:
-                    os.kill(self.simPid, signal.SIGTERM)
-                    self.simPid = None
-                if self.wafPid:
-                    os.kill(self.wafPid, signal.SIGTERM)
-                    self.wafPid = None
-        except Exception as e:
-            pass
+        finally:
+            self.socket.close()
+            if self.ns3Process is not None:
+                try:
+                    self.ns3Process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(self.ns3Process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    self.ns3Process.wait()
+
+    def _receive(self):
+        try:
+            return self.socket.recv()
+        except zmq.Again as exc:
+            status = self.ns3Process.poll() if self.ns3Process is not None else None
+            if status is not None:
+                raise RuntimeError(f"ns-3 exited with status {status} before replying") from exc
+            raise TimeoutError("Timed out waiting for an ns-3 message") from exc
 
     def _create_space(self, spaceDesc):
         space = None
@@ -109,16 +89,7 @@ class Ns3ZmqBridge(object):
             low = boxSpacePb.low
             high = boxSpacePb.high
             shape = tuple(boxSpacePb.shape)
-            mtype = boxSpacePb.dtype
-
-            if mtype == pb.INT:
-                mtype = np.int
-            elif mtype == pb.UINT:
-                mtype = np.uint
-            elif mtype == pb.DOUBLE:
-                mtype = np.float
-            else:
-                mtype = np.float
+            mtype = BOX_DTYPES[boxSpacePb.dtype]
 
             space = spaces.Box(low=low, high=high, shape=shape, dtype=mtype)
 
@@ -148,12 +119,10 @@ class Ns3ZmqBridge(object):
         return space
 
     def initialize_env(self, stepInterval):
-        request = self.socket.recv()
+        request = self._receive()
         simInitMsg = pb.SimInitMsg()
         simInitMsg.ParseFromString(request)
 
-        self.simPid = int(simInitMsg.simProcessId)
-        self.wafPid = int(simInitMsg.wafShellProcessId)
         self._action_space = self._create_space(simInitMsg.actSpace)
         self._observation_space = self._create_space(simInitMsg.obsSpace)
 
@@ -177,7 +146,7 @@ class Ns3ZmqBridge(object):
         if self.newStateRx:
             return
 
-        request = self.socket.recv()
+        request = self._receive()
         envStateMsg = pb.EnvStateMsg()
         envStateMsg.ParseFromString(request)
 
@@ -187,18 +156,10 @@ class Ns3ZmqBridge(object):
         self.gameOverReason = envStateMsg.reason
 
         if self.gameOver:
-            if self.gameOverReason == pb.EnvStateMsg.SimulationEnd:
-                self.envStopped = True
-                self.send_close_command()
-            else:
-                self.forceEnvStop = True
-                self.send_close_command()
-
-        self.extraInfo = envStateMsg.info
-        if not self.extraInfo:
-            self.extraInfo = {}
-
-        self.newStateRx = True
+            self.send_close_command()
+        else:
+            self.newStateRx = True
+        self.extraInfo = {"ns3_info": envStateMsg.info} if envStateMsg.info else {}
 
     def send_close_command(self):
         reply = pb.EnvActMsg()
@@ -254,9 +215,9 @@ class Ns3ZmqBridge(object):
             else:
                 data = boxContainerPb.floatData
 
-            # TODO: reshape using shape info
-            data = np.array(data)
-            return data
+            return np.asarray(data, dtype=BOX_DTYPES[boxContainerPb.dtype]).reshape(
+                tuple(boxContainerPb.shape)
+            )
 
         elif (dataContainerPb.type == pb.Tuple):
             tupleDataPb = pb.TupleDataContainer()
@@ -291,8 +252,7 @@ class Ns3ZmqBridge(object):
     def get_extra_info(self):
         return self.extraInfo
 
-    # add a context for the nested action, an Optional[Space]
-    def _pack_data(self, actions, spaceDesc, context=None):
+    def _pack_data(self, actions, spaceDesc):
         dataContainer = pb.DataContainer()
 
         spaceType = spaceDesc.__class__
@@ -306,28 +266,13 @@ class Ns3ZmqBridge(object):
         elif spaceType == spaces.Box:
             dataContainer.type = pb.Box
             boxContainerPb = pb.BoxDataContainer()
-            shape = [len(actions)]
-            boxContainerPb.shape.extend(shape)
-
-            if (spaceDesc.dtype in ['int', 'int8', 'int16', 'int32', 'int64']):
-                boxContainerPb.dtype = pb.INT
-                boxContainerPb.intData.extend(actions)
-
-            elif (spaceDesc.dtype in ['uint', 'uint8', 'uint16', 'uint32', 'uint64']):
-                boxContainerPb.dtype = pb.UINT
-                boxContainerPb.uintData.extend(actions)
-
-            elif (spaceDesc.dtype in ['float', 'float32', 'float64']):
-                boxContainerPb.dtype = pb.FLOAT
-                boxContainerPb.floatData.extend(actions)
-
-            elif (spaceDesc.dtype in ['double']):
-                boxContainerPb.dtype = pb.DOUBLE
-                boxContainerPb.doubleData.extend(actions)
-
-            else:
-                boxContainerPb.dtype = pb.FLOAT
-                boxContainerPb.floatData.extend(actions)
+            values = np.asarray(actions, dtype=spaceDesc.dtype)
+            boxContainerPb.shape.extend(values.shape)
+            dtype = next(key for key, value in BOX_DTYPES.items() if value == values.dtype)
+            boxContainerPb.dtype = dtype
+            field = {pb.INT: "intData", pb.UINT: "uintData",
+                     pb.FLOAT: "floatData", pb.DOUBLE: "doubleData"}[dtype]
+            getattr(boxContainerPb, field).extend(values.ravel().tolist())
 
             dataContainer.data.Pack(boxContainerPb)
 
@@ -335,7 +280,7 @@ class Ns3ZmqBridge(object):
             dataContainer.type = pb.Tuple
             tupleDataPb = pb.TupleDataContainer()
 
-            spaceList = list(self._action_space.spaces)
+            spaceList = spaceDesc.spaces
             subDataList = []
             for subAction, subActSpaceType in zip(actions, spaceList):
                 subData = self._pack_data(subAction, subActSpaceType)
@@ -349,23 +294,9 @@ class Ns3ZmqBridge(object):
             dictDataPb = pb.DictDataContainer()
 
             subDataList = []
-            for sName, subAction in actions.items():
-                # if there is a context, retrieve its type
-                if context is None:
-                    subActSpaceType = self._action_space.spaces[sName]
-                else:
-                    subActSpaceType = context.spaces[sName]
-                # if there there is a nested dict, create a subcontext
-                if type(subActSpaceType) == spaces.Dict and context is None:
-                    subcontext = self._action_space.spaces[sName]
-                elif type(subActSpaceType) == spaces.Dict:
-                    subcontext = context.spaces[sName]
-                else:
-                    subcontext = None
-                # create the data within the new context
-                subData = self._pack_data(subAction, subActSpaceType, context=subcontext)
-
-                subData.name = sName
+            for name, space in spaceDesc.spaces.items():
+                subData = self._pack_data(actions[name], space)
+                subData.name = name
                 subDataList.append(subData)
 
             dictDataPb.element.extend(subDataList)
@@ -375,78 +306,80 @@ class Ns3ZmqBridge(object):
 
 
 class Ns3Env(gym.Env):
-    def __init__(self, stepTime=0, port=0, startSim=True, simSeed=0, simArgs={}, debug=False):
+    """Gymnasium environment backed by one ns-3 process per episode."""
+
+    metadata = {"render_modes": []}
+
+    def __init__(self, stepTime=0, port=0, startSim=True, simSeed=0, simArgs=None,
+                 debug=False, *, timeout_ms=120_000, sim_name=None, build=True):
         self.stepTime = stepTime
-        self.port = port
+        self.port = int(port)
         self.startSim = startSim
         self.simSeed = simSeed
-        self.simArgs = simArgs
+        self.simArgs = dict(simArgs or {})
         self.debug = debug
-
-        # Filled in reset function
+        self.timeout_ms = timeout_ms
+        self.sim_name = sim_name
+        self.build = build
+        if timeout_ms <= 0:
+            raise ValueError("timeout_ms must be positive")
         self.ns3ZmqBridge = None
-        self.action_space = None
-        self.observation_space = None
+        self._initial_state = self._start_episode(seed=None)
 
-        self.viewer = None
-        self.state = None
-        self.steps_beyond_done = None
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        if not self.startSim and seed is not None:
+            raise ValueError("Set the seed on the external ns-3 process")
+        initial_state, self._initial_state = self._initial_state, None
+        if initial_state is not None and seed is None:
+            return initial_state
+        self.close()
+        return self._start_episode(seed)
 
-        self.ns3ZmqBridge = Ns3ZmqBridge(self.port, self.startSim, self.simSeed, self.simArgs, self.debug)
-        self.ns3ZmqBridge.initialize_env(self.stepTime)
-        self.action_space = self.ns3ZmqBridge.get_action_space()
-        self.observation_space = self.ns3ZmqBridge.get_observation_space()
-        # get first observations
-        self.ns3ZmqBridge.rx_env_state()
-        self.envDirty = False
-        self.seed()
+    def _start_episode(self, seed):
+        if seed is not None:
+            simulator_seed = int(self.np_random.integers(1, 2**32))
+        elif self.simSeed:
+            simulator_seed = self.simSeed
+        else:
+            simulator_seed = int(self.np_random.integers(1, 2**32))
 
-    def seed(self, seed=None):
-        self.np_random, seed = seeding.np_random(seed)
-        return [seed]
-
-    def get_state(self):
-        obs = self.ns3ZmqBridge.get_obs()
-        reward = self.ns3ZmqBridge.get_reward()
-        done = self.ns3ZmqBridge.is_game_over()
-        extraInfo = self.ns3ZmqBridge.get_extra_info()
-        return (obs, reward, done, extraInfo)
+        self.ns3ZmqBridge = Ns3ZmqBridge(
+            self.port, self.startSim, simulator_seed, self.simArgs, self.debug,
+            self.timeout_ms, self.sim_name, self.build,
+        )
+        try:
+            bridge = self.ns3ZmqBridge
+            bridge.initialize_env(self.stepTime)
+            self.action_space = bridge.get_action_space()
+            self.observation_space = bridge.get_observation_space()
+            bridge.rx_env_state()
+            info = bridge.get_extra_info()
+            if self.startSim:
+                info["ns3_seed"] = simulator_seed
+            return bridge.get_obs(), info
+        except BaseException:
+            self.close()
+            raise
 
     def step(self, action):
-        response = self.ns3ZmqBridge.step(action)
-        self.envDirty = True
-        return self.get_state()
-
-    def reset(self):
-        if not self.envDirty:
-            obs = self.ns3ZmqBridge.get_obs()
-            return obs
-
-        if self.ns3ZmqBridge:
-            self.ns3ZmqBridge.close()
-            self.ns3ZmqBridge = None
-
-        self.envDirty = False
-        self.ns3ZmqBridge = Ns3ZmqBridge(self.port, self.startSim, self.simSeed, self.simArgs, self.debug)
-        self.ns3ZmqBridge.initialize_env(self.stepTime)
-        self.action_space = self.ns3ZmqBridge.get_action_space()
-        self.observation_space = self.ns3ZmqBridge.get_observation_space()
-        # get first observations
-        self.ns3ZmqBridge.rx_env_state()
-        obs = self.ns3ZmqBridge.get_obs()
-        return obs
-
-    def render(self, mode='human'):
-        return
+        bridge = self.ns3ZmqBridge
+        if self._initial_state is not None or bridge is None or bridge.is_game_over():
+            raise gym.error.ResetNeeded("Call reset() before step()")
+        try:
+            bridge.step(action)
+        except (TimeoutError, RuntimeError, zmq.ZMQError):
+            self.close()
+            raise
+        terminated = bridge.is_game_over() and bridge.gameOverReason == pb.EnvStateMsg.GameOver
+        truncated = bridge.is_game_over() and bridge.gameOverReason == pb.EnvStateMsg.SimulationEnd
+        return bridge.get_obs(), float(bridge.get_reward()), terminated, truncated, bridge.get_extra_info()
 
     def get_random_action(self):
-        act = self.action_space.sample()
-        return act
+        return self.action_space.sample()
 
     def close(self):
-        if self.ns3ZmqBridge:
-            self.ns3ZmqBridge.close()
-            self.ns3ZmqBridge = None
-
-        if self.viewer:
-            self.viewer.close()
+        self._initial_state = None
+        bridge, self.ns3ZmqBridge = self.ns3ZmqBridge, None
+        if bridge is not None:
+            bridge.close()

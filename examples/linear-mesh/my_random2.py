@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import time
-import gym
+import gymnasium as gym
 import os
 import numpy as np
 from ns3gym import ns3env
@@ -29,7 +29,7 @@ episodes = 10
 # Episodes
 for episode in range(episodes):
     # Refresh state
-    state = env.reset()
+    state, _ = env.reset()
     done = False
     t_reward = 0
 
@@ -41,7 +41,8 @@ for episode in range(episodes):
 
         i += 1
         action = env.action_space.sample() * 5 + 1
-        state, reward, done, info = env.step(action)
+        state, reward, terminated, truncated, info = env.step(action)
+        done = terminated or truncated
         t_reward += reward
 
     print(episode, " Total reward:", t_reward)

@@ -57,7 +57,7 @@ def calculate_cw_window(obs):
 
 try:
     while True:
-        obs = env.reset()
+        obs, _ = env.reset()
         reward = 0
         print("Start iteration: ", currIt)
         print("Step: ", stepIdx)
@@ -70,7 +70,8 @@ try:
             action = calculate_cw_window(obs)
             print("---action: ", action)
 
-            obs, reward, done, info = env.step(action)
+            obs, reward, terminated, truncated, info = env.step(action)
+            done = terminated or truncated
             print("Step: ", stepIdx)
             print("---obs, reward, done, info: ", obs, reward, done, info)
 

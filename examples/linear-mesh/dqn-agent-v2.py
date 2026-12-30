@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 import scipy.io as io
-import gym
+import gymnasium as gym
 import tensorflow as tf
 import tensorflow.contrib.slim as slim
 import numpy as np
@@ -78,7 +78,7 @@ rew_history = []
 
 for e in range(total_episodes):
 
-    state = env.reset()
+    state, _ = env.reset()
     state = np.reshape(state, [1, s_size])
     rewardsum = 0
     for time in range(max_env_steps):
@@ -97,7 +97,8 @@ for e in range(total_episodes):
 
         # Step
         actionVec = [action0, action1, action2, action3, 100]
-        next_state, reward, done, _ = env.step(actionVec)
+        next_state, reward, terminated, truncated, _ = env.step(actionVec)
+        done = terminated or truncated
 
         if done:
             print("episode: {}/{}, time: {}, rew: {}, eps: {:.2}"
