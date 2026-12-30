@@ -37,7 +37,6 @@ simArgs = {"--simTime": simTime,
 debug = False
 
 env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=seed, simArgs=simArgs, debug=debug)
-env.reset()
 
 ob_space = env.observation_space
 ac_space = env.action_space
@@ -64,12 +63,12 @@ try:
         while True:
             stepIdx += 1
 
-            allRxPkts += reward
             action = get_no_op_action(obs)
             print("---action: ", action)
 
             obs, reward, terminated, truncated, info = env.step(action)
             done = terminated or truncated
+            allRxPkts += reward
             print("Step: ", stepIdx)
             print("---obs, reward, done, info: ", obs, reward, done, info)
 
@@ -78,8 +77,6 @@ try:
                 print("All rx pkts num: ", allRxPkts)
                 allRxPkts = 0
 
-                if currIt + 1 < iterationNum:
-                    env.reset()
                 break
 
         currIt += 1

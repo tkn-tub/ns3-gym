@@ -182,3 +182,38 @@ episode 27. All of the final 20 episodes reached it at 99 steps, with
 mean cumulative reward 97.6. The final greedy policy reached 99
 steps with reward 98 on a separate episode with ns-3 seed 23.
 The figure in the README uses the episode records from this run.
+
+### Standalone agent scripts
+
+Local ns-3.40 validation used Python 3.12.7 and the Gymnasium 1.4.0
+wheel setup above. The TCP NewReno script and simulator both exited
+successfully with `--start=0 --iterations=1 --port=45558` and the
+simulator started separately with `--transport_prot=TcpRl
+--openGymPort=45558 --simSeed=12`. The internally started mode also
+completed two episodes using `--start=1 --iterations=2 --port=45558`.
+The TCP entry point now resets only at the start of each episode.
+
+All eleven Python entry points under `examples/linear-mesh` completed
+two ns-3.40 episodes with 10 m between stations. Run from
+`contrib/opengym/examples/linear-mesh` after building the example.
+The plotting scripts used `MPLBACKEND=Agg` for the headless test.
+
+| Script | Test arguments | Episode rewards (received packets) |
+| --- | --- | --- |
+| `backpressure_v1.py` | `--start=1 --iterations=2 --distance=10` | 447, 481 |
+| `my_random.py` | `--start=1 --iterations=2 --distance=10` | 1,463, 1,478 |
+| `no_op.py` | `--start=1 --iterations=2 --distance=10` | 1,562, 1,555 |
+| `my_random2.py` | `--episodes=2 --distance=10` | 2,771, 2,785 |
+| `no_op2.py` | `--episodes=2 --distance=10` | 1,563, 1,557 |
+| `qlearn.py` | `--episodes=2 --distance=10` | 1,537, 1,539 |
+| `qlearn_full.py` | `--episodes=2 --distance=10` | 1,383, 1,444 |
+| `qfull.py` | `--episodes=2 --distance=10` | 2,949, 2,799 |
+| `qfull_working.py` | `--episodes=2 --distance=10` | 1,452, 1,452 |
+| `dqn-agent-v1.py` | `--episodes=2 --max-steps=100 --no-plot` | 1,385, 1,184 |
+| `dqn-agent-v2.py` | `--episodes=2 --max-steps=100 --no-plot` | 1,322, 1,396 |
+
+`my_random2.py` and `qfull.py` use **20 s** episodes by default and
+were tested at that duration. The other scripts used 10 s. Packet
+counts vary with the simulator seed and sampled actions. These runs
+verify execution and packet delivery. They do not measure convergence
+or compare agent performance.
