@@ -44,3 +44,32 @@ smoke test launches the resulting executable through `ns3 run --no-build`.
 The logs are on ai1 in `/scratch/zubow/ns3gym-gymnasium.obh9x1/`.
 See `native-retry.log` for the successful native build and
 `final-wheel-smoke.log` for the final wheel comparison and smoke test.
+
+## 20 MHz mesh examples on ns-3.40
+
+Both mesh scenarios use `SpectrumWifiPhy` with 802.11a, channel 40
+(5200 MHz), a 20 MHz channel width and the default selected OFDM
+rate of 9 Mbit/s. The `CcaEdThreshold` setting preserves the old
+CCA energy-detection threshold of −82 dBm.
+
+The local macOS validation used ns-3.40 and the same ns3gym 0.2.0
+wheel and Gymnasium 1.4.0 as the ai1 smoke test. From the configured
+ns-3.40 tree, the native build was:
+
+```bash
+./ns3 configure --enable-examples --enable-modules=opengym,wifi,internet,applications
+cmake --build cmake-cache --parallel 4 --target linear-mesh linear-mesh-2
+```
+
+| Example | Python entry point | Simulated time | Agent steps | Result |
+| --- | --- | ---: | ---: | --- |
+| `linear-mesh` | `no_op.py --start=1 --iterations=1` | 10 s | 100 | Exit 0 at the simulation time limit |
+| `linear-mesh-2` | `simple_test.py` | 10 s | 862 | Exit 0 at the simulation time limit |
+
+Both entry points ran from their respective example directories.
+For `no_op.py`, the test used a temporary copy with `port = 0` to
+choose a free port because the configured port 5551 was occupied.
+The no-op run reported zero packets received at the destination.
+The event-based example used sampled actions, so its step count can
+vary across runs. These are execution checks. The event-based run
+still produced some queue observations above its declared bound of 100.
