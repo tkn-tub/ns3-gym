@@ -2,15 +2,22 @@
 # -*- coding: utf-8 -*-
 
 import gymnasium as gym
-import tensorflow as tf
-import tensorflow.contrib.slim as slim
+import argparse
 import numpy as np
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 from tensorflow import keras
 from ns3gym import ns3env
 
-env = gym.make('ns3-v0')
+parser = argparse.ArgumentParser(description="Train the example Q-network")
+parser.add_argument("--episodes", type=int, default=200)
+parser.add_argument("--max-steps", type=int, default=100)
+parser.add_argument("--no-plot", action="store_true")
+args = parser.parse_args()
+if args.episodes < 1 or args.max_steps < 1:
+    parser.error("episodes and max-steps must be positive")
+
+env = gym.make("ns3-v0", build=False)
 ob_space = env.observation_space
 ac_space = env.action_space
 print("Observation space: ", ob_space,  ob_space.dtype)
@@ -20,14 +27,12 @@ s_size = ob_space.shape[0]
 a_size = ac_space.n
 model = keras.Sequential()
 model.add(keras.layers.Dense(s_size, input_shape=(s_size,), activation='relu'))
-model.add(keras.layers.Dense(a_size, activation='softmax'))
-model.compile(optimizer=tf.train.AdamOptimizer(0.001),
-              loss='categorical_crossentropy',
-              metrics=['accuracy'])
+model.add(keras.layers.Dense(a_size, activation='linear'))
+model.compile(optimizer=keras.optimizers.Adam(learning_rate=0.001),
+              loss='mse')
 
-total_episodes = 200
-max_env_steps = 100
-env._max_episode_steps = max_env_steps
+total_episodes = args.episodes
+max_env_steps = args.max_steps
 
 epsilon = 1.0               # exploration rate
 epsilon_min = 0.01
@@ -39,7 +44,7 @@ rew_history = []
 for e in range(total_episodes):
 
     state, _ = env.reset()
-    state = np.reshape(state, [1, s_size])
+    state = np.asarray(state, dtype=np.float32).reshape(1, s_size)
     rewardsum = 0
     for time in range(max_env_steps):
 
@@ -47,45 +52,36 @@ for e in range(total_episodes):
         if np.random.rand(1) < epsilon:
             action = np.random.randint(a_size)
         else:
-            action = np.argmax(model.predict(state)[0])
+            action = np.argmax(model(state, training=False).numpy()[0])
 
         # Step
         next_state, reward, terminated, truncated, _ = env.step(action)
         done = terminated or truncated
 
-        if done:
-            print("episode: {}/{}, time: {}, rew: {}, eps: {:.2}"
-                  .format(e, total_episodes, time, rewardsum, epsilon))
-            break
-
-        next_state = np.reshape(next_state, [1, s_size])
+        next_state = np.asarray(next_state, dtype=np.float32).reshape(1, s_size)
 
         # Train
         target = reward
-        if not done:
-            target = (reward + 0.95 * np.amax(model.predict(next_state)[0]))
+        if not terminated:
+            target = (reward + 0.95 * np.amax(model(next_state, training=False).numpy()[0]))
 
-        target_f = model.predict(state)
+        target_f = model(state, training=False).numpy()
         target_f[0][action] = target
-        model.fit(state, target_f, epochs=1, verbose=0)
+        model.train_on_batch(state, target_f)
 
         state = next_state
         rewardsum += reward
-        if epsilon > epsilon_min: epsilon *= epsilon_decay
-        
-    time_history.append(time)
+        epsilon = max(epsilon_min, epsilon * epsilon_decay)
+        if done:
+            break
+
+    time_history.append(time + 1)
     rew_history.append(rewardsum)
+    print(f"Episode {e + 1}/{total_episodes}: steps={time + 1}, reward={rewardsum}", flush=True)
 
-#for n in range(2 ** s_size):
-#    state = [n >> i & 1 for i in range(0, 2)]
-#    state = np.reshape(state, [1, s_size])
-#    print("state " + str(state) 
-#        + " -> prediction " + str(model.predict(state)[0])
-#        )
-
-#print(model.get_config())
-#print(model.to_json())
-#print(model.get_weights())
+env.close()
+if args.no_plot:
+    raise SystemExit(0)
 
 print("Plot Learning Performance")
 mpl.rcdefaults()

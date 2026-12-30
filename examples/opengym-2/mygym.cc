@@ -163,7 +163,7 @@ MyGymEnv::GetObservation()
   }
 
   Ptr<OpenGymDiscreteContainer> discrete = CreateObject<OpenGymDiscreteContainer>(nodeNum);
-  uint32_t value = rngInt->GetInteger(low, high);
+  uint32_t value = rngInt->GetInteger(0, nodeNum - 1);
   discrete->SetValue(value);
 
   Ptr<OpenGymDictContainer> data = CreateObject<OpenGymDictContainer> ();

@@ -66,6 +66,7 @@ private:
   uint64_t m_rxPktNum;
   uint32_t m_channelNum;
   std::vector<uint32_t> m_channelOccupation;
+  std::vector<uint32_t> m_lastObservation;
   uint32_t m_currentChannel;
 
   uint32_t m_collisionTh;

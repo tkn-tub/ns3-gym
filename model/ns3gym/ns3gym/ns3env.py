@@ -90,6 +90,12 @@ class Ns3ZmqBridge:
             high = boxSpacePb.high
             shape = tuple(boxSpacePb.shape)
             mtype = BOX_DTYPES[boxSpacePb.dtype]
+            if np.issubdtype(mtype, np.integer):
+                limits = np.iinfo(mtype)
+                if np.isneginf(low):
+                    low = int(limits.min)
+                if np.isposinf(high):
+                    high = int(limits.max)
 
             space = spaces.Box(low=low, high=high, shape=shape, dtype=mtype)
 

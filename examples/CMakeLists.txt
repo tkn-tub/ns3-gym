@@ -33,6 +33,15 @@ build_lib_example(
 )
 
 build_lib_example(
+  NAME multi-agent
+  SOURCE_FILES multi-agent/mygym.cc
+               multi-agent/sim.cc
+  LIBRARIES_TO_LINK
+    ${libcore}
+    ${libopengym}
+)
+
+build_lib_example(
   NAME opengym
   SOURCE_FILES opengym/sim.cc
   LIBRARIES_TO_LINK

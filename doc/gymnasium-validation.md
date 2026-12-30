@@ -73,3 +73,77 @@ The no-op run reported zero packets received at the destination.
 The event-based example used sampled actions, so its step count can
 vary across runs. These are execution checks. The event-based run
 still produced some queue observations above its declared bound of 100.
+
+## Example regressions on ns-3.40
+
+Local macOS testing used Python 3.12.7, Gymnasium 1.4.0, NumPy 2.2.6
+and the wheel built from the example fixes. The existing Gymnasium
+smoke test and the example regression script both passed.
+
+From the configured ns-3.40 root with the wheel installed:
+
+```bash
+./ns3 configure --enable-examples \
+  --enable-modules=opengym,wifi,internet,applications,flow-monitor,point-to-point-layout,point-to-point
+cmake --build cmake-cache --parallel 8 --target \
+  opengym opengym-2 interference-pattern linear-mesh linear-mesh-2 rl-tcp multi-agent
+python contrib/opengym/test/smoke_ns340.py
+python contrib/opengym/test/smoke_examples_ns340.py
+```
+
+The example script checks observations from reset through the final
+step against each declared space. It checks delivery for the mesh
+runs and ensures the interference scenario returns the last complete
+observation at the time limit.
+
+| Scenario | Configuration | Completed steps |
+| --- | --- | ---: |
+| `opengym` and `opengym-2` | 1 s each | 10 each |
+| `interference-pattern` | 0.35 s, stopped between sensing batches | 3 |
+| `linear-mesh` | 10 s, 10 m spacing, no-op actions | 100, 1,412 packets delivered |
+| `linear-mesh-2` | 10 s, periodic steps | 100, 1,502 packets delivered |
+| `linear-mesh-2` | 10 s, event-based steps | 997, 996 packets delivered |
+| `rl-tcp` | 4 s, `TcpRl` | 663 |
+| `rl-tcp` | 4 s, `TcpRlTimeBased` | 41 |
+
+The TCP observations include the initial maximum unsigned 32-bit
+slow-start threshold. The Python client maps an infinite integer
+Box bound to the corresponding dtype limit because the float field
+in the existing Protobuf schema cannot represent that integer exactly.
+
+The updated `no_op.py --start=1 --iterations=1` also ran ten seconds
+and reported 1,524 received packets with its default 10 m spacing.
+
+### Two-agent run
+
+Start the two agents and the simulator from the ns-3.40 root:
+
+```bash
+python contrib/opengym/examples/multi-agent/agent1.py --port 45555 &
+agent1=$!
+python contrib/opengym/examples/multi-agent/agent2.py --port 45556 &
+agent2=$!
+./ns3 run --no-build multi-agent -- --openGymPort=45555 --simTime=1 --simSeed=17
+wait "$agent1"
+wait "$agent2"
+```
+
+Both agents completed 10 steps and received 11 valid Dict observations
+including the reset observation. The simulation and both agents exited
+successfully at the time limit.
+
+### Training smoke tests
+
+Use TensorFlow 2.20.0, Keras 3 and Matplotlib for the training examples.
+The mesh scripts also use SciPy when exporting plots and MATLAB data.
+Run each command from the directory containing the script after building
+the corresponding ns-3 scenario.
+
+```bash
+python cognitive-agent-v1.py --episodes 2 --max-steps 8 --no-plot
+python dqn-agent-v1.py --episodes 2 --max-steps 8 --no-plot
+python dqn-agent-v2.py --episodes 2 --max-steps 8 --no-plot
+```
+
+All three scripts completed two episodes locally with Keras 3.16.0.
+These short runs exercise the TensorFlow training loop.

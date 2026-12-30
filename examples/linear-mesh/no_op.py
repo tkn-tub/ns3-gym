@@ -21,18 +21,19 @@ parser.add_argument('--iterations',
                     type=int,
                     default=1,
                     help='Number of iterations, Default: 1')
+parser.add_argument("--distance", type=float, default=10, help="Inter-node distance in meters")
 args = parser.parse_args()
 startSim = bool(args.start)
 iterationNum = int(args.iterations)
 
-port = 5551
+port = 0 if startSim else 5551
 simTime = 10 # seconds
 stepTime = 0.1  # seconds
 seed = 0
 simArgs = {"--simTime": simTime,
            "--testArg": 123,
            "--nodeNum": 5,
-           "--distance": 500}
+           "--distance": args.distance}
 debug = False
 
 env = ns3env.Ns3Env(port=port, stepTime=stepTime, startSim=startSim, simSeed=seed, simArgs=simArgs, debug=debug)

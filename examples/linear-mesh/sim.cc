@@ -39,11 +39,13 @@ NS_LOG_COMPONENT_DEFINE ("OpenGym");
 /*
 Define observation space
 */
+Ptr<WifiMacQueue> GetQueue(Ptr<Node> node);
+
 Ptr<OpenGymSpace> MyGetObservationSpace(void)
 {
   uint32_t nodeNum = NodeList::GetNNodes ();
   float low = 0.0;
-  float high = 100.0;
+  float high = GetQueue(NodeList::GetNode(0))->GetMaxSize().GetValue();
   std::vector<uint32_t> shape = {nodeNum,};
   std::string dtype = TypeNameGet<uint32_t> ();
   Ptr<OpenGymBoxSpace> space = CreateObject<OpenGymBoxSpace> (low, high, shape, dtype);

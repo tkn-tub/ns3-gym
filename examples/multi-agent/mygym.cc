@@ -164,19 +164,13 @@ MyGymEnv::GetObservation()
   }
 
   Ptr<OpenGymDiscreteContainer> discrete = CreateObject<OpenGymDiscreteContainer>(nodeNum);
-  uint32_t value = rngInt->GetInteger(low, high);
+  uint32_t value = rngInt->GetInteger(0, nodeNum - 1);
   discrete->SetValue(value);
 
-  Ptr<OpenGymTupleContainer> data = CreateObject<OpenGymTupleContainer> ();
-  data->Add(box);
-  data->Add(discrete);
-
-  // Print data from tuple
-  Ptr<OpenGymBoxContainer<uint32_t> > mbox = DynamicCast<OpenGymBoxContainer<uint32_t> >(data->Get(0));
-  Ptr<OpenGymDiscreteContainer> mdiscrete = DynamicCast<OpenGymDiscreteContainer>(data->Get(1));
+  Ptr<OpenGymDictContainer> data = CreateObject<OpenGymDictContainer> ();
+  data->Add("box", box);
+  data->Add("discrete", discrete);
   NS_LOG_UNCOND ("AgendId: "<< m_agentId << " MyGetObservation: " << data);
-  NS_LOG_UNCOND ("---" << mbox);
-  NS_LOG_UNCOND ("---" << mdiscrete);
 
   return data;
 }
